@@ -46,6 +46,17 @@ set_property -dict {PACKAGE_PIN A17 IOSTANDARD LVCMOS33} [get_ports {data_access
 
 
 # ------------------------------------------------------------
+# USB UART - FTDI bridge
+# ------------------------------------------------------------
+
+# FPGA RX (FTDI TXD)
+set_property -dict {PACKAGE_PIN B16 IOSTANDARD LVCMOS33} [get_ports {uart_rx}]
+
+# FPGA TX (FTDI RXD)
+set_property -dict {PACKAGE_PIN A16 IOSTANDARD LVCMOS33} [get_ports {uart_tx}]
+
+
+# ------------------------------------------------------------
 # FPGA configuration voltage
 # ------------------------------------------------------------
 

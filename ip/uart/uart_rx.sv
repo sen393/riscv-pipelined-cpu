@@ -1,11 +1,9 @@
-module uart_rx #(
-    parameter int unsigned CLK_HZ = 80_000_000,
-    parameter int unsigned BAUD   = 115_200
-)(
+module uart_rx (
     input  logic       clk,
     input  logic       rst,
 
     input  logic       rx,
+    input  logic       tick,
 
     output logic       rx_valid,
     output logic [7:0] rx_data,
@@ -13,24 +11,13 @@ module uart_rx #(
 );
 
     // --------------------------------------------------------
-    // Baud timing
+    // Sampling timing
     // --------------------------------------------------------
 
-    localparam int unsigned CLKS_PER_BIT =
-        (CLK_HZ + BAUD / 2) / BAUD;
-
-    localparam int unsigned HALF_CLKS_PER_BIT =
-        CLKS_PER_BIT / 2;
-
-    localparam int unsigned COUNT_W =
-        $clog2(CLKS_PER_BIT);
-
-    localparam logic [COUNT_W-1:0] LAST_COUNT = 
-        COUNT_W'(CLKS_PER_BIT - 1);
-
-    localparam logic [COUNT_W-1:0] HALF_LAST_COUNT =
-        COUNT_W'(HALF_CLKS_PER_BIT - 1);
-
+    localparam logic [3:0] SAMPLE_A = 4'd7;
+    localparam logic [3:0] SAMPLE_B = 4'd8;
+    localparam logic [3:0] SAMPLE_C = 4'd9;
+    localparam logic [3:0] LAST_TICK = 4'd15;
 
     // --------------------------------------------------------
     // Asynchronous input synchronizer
@@ -49,12 +36,11 @@ module uart_rx #(
         end
     end
 
-
     // --------------------------------------------------------
     // FSM states and frame regs
     // --------------------------------------------------------
 
-    typedef enum logic [1:0] {
+    typedef enum logic [2:0] {
         RX_IDLE,
         RX_START,
         RX_DATA,
@@ -64,10 +50,21 @@ module uart_rx #(
 
     state_e state_q;
 
-    logic [COUNT_W-1:0] baud_count_q;
-    logic [7:0]         data_q;
-    logic [2:0]         bit_q;
+    logic [3:0] tick_count_q;
+    logic [7:0] data_q;
+    logic [2:0] bit_q;
 
+    // --------------------------------------------------------
+    // Majority voting
+    // --------------------------------------------------------
+
+    logic sample_a_q;
+    logic sample_b_q;
+    logic sampled_bit;
+
+    assign sampled_bit = (sample_a_q & sample_b_q) |
+                         (sample_a_q & rx_sync_q)  |
+                         (sample_b_q & rx_sync_q);
 
     // --------------------------------------------------------
     // Receiver state machine
@@ -75,83 +72,115 @@ module uart_rx #(
 
     always_ff @(posedge clk) begin
         if (rst) begin
-            state_q         <= RX_IDLE;
-            data_q          <= '0;
-            baud_count_q    <= '0;
-            bit_q           <= '0;
+            state_q      <= RX_IDLE;
+            data_q       <= '0;
+            tick_count_q <= '0;
+            bit_q        <= '0;
 
-            rx_valid        <= 1'b0;
-            rx_data         <= '0;
-            frame_error     <= '0;
+            sample_a_q   <= '0;
+            sample_b_q   <= '0;
+
+            rx_valid     <= 1'b0;
+            rx_data      <= '0;
+            frame_error  <= 1'b0;
+
         end else begin
-            rx_valid        <= 1'b0;
-            frame_error     <= 1'b0;
 
-            case (state_q)
+            rx_valid    <= 1'b0;
+            frame_error <= 1'b0;
 
-                RX_IDLE  : begin
-                    baud_count_q <= '0;
-                    bit_q        <= '0;
-                    if (!rx_sync_q)
-                        state_q <= RX_START;
+            if (tick) begin
+
+                // Capture the first two majority samples
+                if ((state_q == RX_START) ||
+                    (state_q == RX_DATA)  ||
+                    (state_q == RX_STOP)) begin
+
+                    if (tick_count_q == SAMPLE_A)
+                        sample_a_q <= rx_sync_q;
+
+                    if (tick_count_q == SAMPLE_B)
+                        sample_b_q <= rx_sync_q;
                 end
 
-                RX_START : begin
-                    if (baud_count_q == HALF_LAST_COUNT) begin
-                        if (!rx_sync_q) // rx still 0, start
+                case (state_q)
+
+                    RX_IDLE: begin
+                        tick_count_q <= '0;
+                        bit_q        <= '0;
+
+                        if (!rx_sync_q) begin
+                            state_q      <= RX_START;
+                            tick_count_q <= 4'd1;
+                        end
+                    end
+
+                    RX_START: begin
+                        tick_count_q <= tick_count_q + 4'd1;
+
+                        // Reject an invalid start bit
+                        if ((tick_count_q == SAMPLE_C) &&
+                            sampled_bit) begin
+
+                            tick_count_q <= '0;
+                            state_q      <= RX_IDLE;
+
+                        end else if (tick_count_q == LAST_TICK) begin
                             state_q <= RX_DATA;
-                        else            // rx is 1, false start
+                        end
+                    end
+
+                    RX_DATA: begin
+                        tick_count_q <= tick_count_q + 4'd1;
+
+                        // Store the majority-voted data bit
+                        if (tick_count_q == SAMPLE_C)
+                            data_q[bit_q] <= sampled_bit;
+
+                        // Proceed to the next bit
+                        if (tick_count_q == LAST_TICK) begin
+                            if (bit_q == 3'd7)
+                                state_q <= RX_STOP;
+                            else
+                                bit_q <= bit_q + 3'd1;
+                        end
+                    end
+
+                    RX_STOP: begin
+                        tick_count_q <= tick_count_q + 4'd1;
+
+                        if (tick_count_q == SAMPLE_C) begin
+                            tick_count_q <= '0;
+
+                            if (sampled_bit) begin
+                                rx_data  <= data_q;
+                                rx_valid <= 1'b1;
+                                state_q  <= RX_IDLE;
+                            end else begin
+                                frame_error <= 1'b1;
+                                state_q     <= RX_WAIT_HIGH;
+                            end
+                        end
+                    end
+
+                    RX_WAIT_HIGH: begin
+                        tick_count_q <= '0;
+
+                        if (rx_sync_q)
                             state_q <= RX_IDLE;
-                    end else begin
-                        baud_count_q <= baud_count_q + 1'd1;
                     end
-                end
 
-                RX_DATA  : begin
-                    if (baud_count_q == LAST_COUNT) begin
-                        baud_count_q <= '0;
-                        data_q[bit_q] <= rx_sync_q;
-
-                        if (bit_q == 3'd7) begin
-                            state_q <= RX_STOP;
-                        end else begin
-                            bit_q <= bit_q + 3'd1;
-                        end
-                    end else begin
-                        baud_count_q <= baud_count_q + 1'd1;
+                    default: begin
+                        state_q      <= RX_IDLE;
+                        tick_count_q <= '0;
+                        bit_q        <= '0;
+                        data_q       <= '0;
                     end
-                end
 
-                RX_STOP  : begin
-                    if (baud_count_q == LAST_COUNT) begin
-                        baud_count_q <= '0;
-                        if (rx_sync_q) begin
-                            rx_data     <= data_q;
-                            rx_valid    <= 1'b1;
-                            state_q     <= RX_IDLE;
-                        end else begin
-                            frame_error <= 1'b1;
-                            state_q     <= RX_WAIT_HIGH;
-                        end
-                    end else begin
-                        baud_count_q <= baud_count_q + 1'd1;
-                    end
-                end
-
-                RX_WAIT_HIGH : begin
-                    baud_count_q <= '0;
-                    if (rx_sync_q)
-                        state_q <= RX_IDLE;
-                end
-
-                default  : begin
-                    state_q         <= RX_IDLE;
-                    data_q          <= '0;
-                    baud_count_q    <= '0;
-                    bit_q           <= '0;
-                end
-
-            endcase
+                endcase
+            end
         end
     end
+
 endmodule
+

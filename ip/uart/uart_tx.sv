@@ -1,15 +1,16 @@
 module uart_tx #(
-    parameter int unsigned CLK_HZ = 80_000_000,
-    parameter int unsigned BAUD   = 115_200
+    parameter int unsigned CLK_HZ       = 80_000_000,
+    parameter int unsigned BAUD_RATE    = 115_200
 )(
-    input  logic       clk,
-    input  logic       rst,
+    input  logic        clk,
+    input  logic        rst,
 
-    input  logic       tx_valid,
-    output logic       tx_ready,
-    input  logic [7:0] tx_data,
+    input  logic        tx_valid,
+    output logic        tx_ready,
+    input  logic [7:0]  tx_data,
 
-    output logic       tx
+    output logic        tx,
+    output logic        tx_busy
 );
 
     // --------------------------------------------------------
@@ -17,13 +18,13 @@ module uart_tx #(
     // --------------------------------------------------------
 
     localparam int unsigned CLKS_PER_BIT =
-        (CLK_HZ + BAUD / 2) / BAUD;
+        (CLK_HZ + BAUD_RATE / 2) / BAUD_RATE;
 
-    localparam int unsigned COUNT_W = $clog2(CLKS_PER_BIT);
+    localparam int unsigned COUNT_W = (CLKS_PER_BIT > 1) ?
+        $clog2(CLKS_PER_BIT) : 1;
 
     localparam logic [COUNT_W-1:0] LAST_COUNT = 
         COUNT_W'(CLKS_PER_BIT - 1);
-
 
     // --------------------------------------------------------
     // FSM states and frame regs
@@ -41,8 +42,7 @@ module uart_tx #(
     logic [COUNT_W-1:0] baud_count_q;
     logic [7:0]         data_q;
     logic [2:0]         bit_q;
-
-    bit     tx_fire;
+    logic               tx_fire;
 
     // --------------------------------------------------------
     // Input handshake
@@ -51,6 +51,7 @@ module uart_tx #(
     assign tx_fire  = tx_valid && tx_ready;
     assign tx_ready = !rst && (state_q == TX_IDLE);
 
+    assign tx_busy  = !rst && !tx_ready;
 
     // --------------------------------------------------------
     // Transmitter state machine
@@ -130,3 +131,4 @@ module uart_tx #(
     end
 
 endmodule
+

@@ -1,6 +1,6 @@
 
 # ============================================================
-# RISC-V Pipelined Processor V2 Build Makefile
+# RISC-V Pipelined Processor Build Makefile
 # ============================================================
 
 .DEFAULT_GOAL := lint
@@ -71,7 +71,7 @@ SIM_FLAGS := \
 
 .PHONY: lint lint-system lint-core test-bram clean
 
-# Default: Complete processor + BRAM
+# Default: Complete processor system
 lint: lint-system
 
 lint-system:
