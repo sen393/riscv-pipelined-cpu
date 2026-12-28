@@ -5,7 +5,11 @@
 
 .DEFAULT_GOAL := lint
 
-VERILATOR := verilator
+VERILATOR   := verilator
+VCS         ?= vcs
+UVM_VERSION ?= uvm-1.2
+
+UVM_DIR := $(VERIF_DIR)/uvm
 
 # ------------------------------------------------------------
 # Directories
@@ -65,11 +69,18 @@ SIM_FLAGS := \
     -Wall \
     -Wno-fatal
 
+VCS_UVM_FLAGS := \
+    -full64 \
+    -sverilog \
+    -ntb_opts $(UVM_VERSION) \
+    -timescale=1ns/1ps
+
 # ------------------------------------------------------------
 # Lint
 # ------------------------------------------------------------
 
-.PHONY: lint lint-system lint-core test-bram clean
+.PHONY: lint lint-system lint-core test-bram build-uvm test-uvm
+clean
 
 # Default: Complete processor system
 lint: lint-system
@@ -86,6 +97,18 @@ lint-core:
 		$(RTL_SRCS) \
 		$(CORE_LINT_SRC)
 
+build-uvm:
+	$(VCS) $(VCS_UVM_FLAGS) \
+	    $(UART_UVM_INCDIRS) \
+	    $(RTL_SRCS) \
+	    $(UART_UVM_SRCS) \
+	    -top $(UART_UVM_TOP) \
+	    -Mdir=$(UART_UVM_OBJ) \
+	    -o $(UART_UVM_BIN)
+
+test-uvm: build-uvm
+	./$(UART_UVM_BIN)
+
 # ------------------------------------------------------------
 # BRAM system simulation
 # ------------------------------------------------------------
@@ -99,6 +122,22 @@ $(BRAM_SIM_BIN): $(RTL_SRCS) $(BRAM_TB_SRC) Makefile
 
 test-bram: $(BRAM_SIM_BIN)
 	./$(BRAM_SIM_BIN)
+
+# ------------------------------------------------------------
+# UART subsystem UVM verification
+# ------------------------------------------------------------
+
+UART_UVM_TOP := uart_subsys_tb
+UART_UVM_BIN := simv_uart_subsys
+UART_UVM_OBJ := csrc_uart_subsys
+
+UART_UVM_SRCS := \
+    $(UVM_DIR)/interfaces/uart_serial_if.sv \
+    $(UVM_DIR)/agents/mem_bus/mem_bus_pkg.sv \
+    $(UVM_DIR)/uart_subsys/uart_subsys_tb.sv
+
+UART_UVM_INCDIRS := \
+    +incdir+$(UVM_DIR)/agents/mem_bus
 
 # ------------------------------------------------------------
 # Clean
