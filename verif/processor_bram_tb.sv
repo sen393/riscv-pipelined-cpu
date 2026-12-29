@@ -109,7 +109,9 @@ module processor_bram_tb;
         .rvfi              (rvfi),
 
         .fetch_error       (fetch_error),
-        .data_access_fault (data_access_fault)
+        .data_access_fault (data_access_fault),
+        .uart_rx (1'b1),
+        .uart_tx ()
     );
 
     // --------------------------------------------------------

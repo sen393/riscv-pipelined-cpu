@@ -36,7 +36,7 @@ module processor_stall_forwarding_tb;
     // DUT
     // --------------------------------------------------------
 
-    riscv_core_ifbus dut (
+    riscv_core dut (
         .clk               (clk),
         .rst               (rst),
         .imem              (imem),

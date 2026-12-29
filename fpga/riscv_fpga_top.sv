@@ -7,7 +7,11 @@ module riscv_fpga_top
     output logic [7:0] debug_data,
     output logic       test_done,
     output logic       fetch_error,
-    output logic       data_access_fault
+    output logic       data_access_fault,
+
+    // UART serial interface
+    input  logic       uart_rx,
+    output logic       uart_tx
 );
 
     clk_wiz_0 u_clk_wiz (
@@ -93,13 +97,22 @@ module riscv_fpga_top
     // --------------------------------------------------------
 
     riscv_system #(
-        .IMEM_INIT_FILE ("bram_smoke.mem")
+        .IMEM_INIT_FILE ("bram_smoke.mem"),
+
+        // UART configuration
+        .CLK_HZ          (80_000_000),
+        .UART_BAUD_RATE  (115_200),
+        .UART_FIFO_DEPTH (8)
     ) u_system (
         .clk                (cpu_clk),
         .rst                (cpu_rst),
+
         .rvfi               (rvfi),
         .fetch_error        (core_fetch_error),
-        .data_access_fault  (core_data_access_fault)
+        .data_access_fault  (core_data_access_fault),
+
+        .uart_rx            (uart_rx),
+        .uart_tx            (uart_tx)
     );
 
 endmodule

@@ -23,6 +23,18 @@ module processor_ifbus_tb;
         .rst (rst)
     );
 
+    mem_bus_if dmem_bus (
+        .clk (clk),
+        .rst (rst)
+    );
+
+    logic data_access_fault;
+
+    assign dmem_bus.req_ready = 1'b1;
+    assign dmem_bus.rsp_valid = 1'b0;
+    assign dmem_bus.rsp_rdata = '0;
+    assign dmem_bus.rsp_err   = 1'b0;
+
     retire_t rvfi;
     logic fetch_error;
 
@@ -38,12 +50,14 @@ module processor_ifbus_tb;
     // DUT
     // --------------------------------------------------------
 
-    riscv_core_ifbus dut (
-        .clk         (clk),
-        .rst         (rst),
-        .imem        (imem_bus),
-        .rvfi        (rvfi),
-        .fetch_error (fetch_error)
+    riscv_core dut (
+        .clk               (clk),
+        .rst               (rst),
+        .imem              (imem_bus),
+        .dmem              (dmem_bus),
+        .rvfi              (rvfi),
+        .fetch_error       (fetch_error),
+        .data_access_fault (data_access_fault)
     );
 
     // --------------------------------------------------------
@@ -106,6 +120,11 @@ module processor_ifbus_tb;
                 $display("[REDIRECT] PC=%08h", dut.redirect_pc);
             end
         end
+    end
+
+    always @(posedge clk) begin
+        if (!rst && dmem_bus.req_valid)
+            $fatal(1, "Unexpected data bus request");
     end
 
     // --------------------------------------------------------

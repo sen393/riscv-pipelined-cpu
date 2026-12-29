@@ -56,7 +56,7 @@ module bram_adapter #(
         ((addr_offset >> 2) < DEPTH_WORDS);
     
     // Convert byte addr to word addr (divide by 4)
-    assign bram_addr    = addr_offset >> 2;
+    assign bram_addr    = addr_offset[2 +: $bits(bram_addr)];
 
     assign req_error    =
         !addr_valid ||
