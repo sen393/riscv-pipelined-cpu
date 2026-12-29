@@ -15,6 +15,7 @@ class mem_bus_item extends uvm_sequence_item;
 
     logic [31:0] rdata;
     logic        rsp_err;
+    bit          reset_aborted;
 
     // --------------------------------------------------------
     // Stimulus controls
@@ -47,6 +48,7 @@ class mem_bus_item extends uvm_sequence_item;
         `uvm_field_int(rdata,            UVM_DEFAULT)
         `uvm_field_int(rsp_err,          UVM_DEFAULT)
         `uvm_field_int(rsp_stall_cycles, UVM_DEFAULT)
+        `uvm_field_int(reset_aborted,    UVM_DEFAULT)
     `uvm_object_utils_end
 
     // --------------------------------------------------------

@@ -3,6 +3,9 @@ module uart_subsys_tb;
     timeunit 1ns;
     timeprecision 1ps;
 
+    import uvm_pkg::*;
+    import uart_subsys_pkg::*;
+
     // --------------------------------------------------------
     // Configuration
     // --------------------------------------------------------
@@ -22,7 +25,13 @@ module uart_subsys_tb;
     // --------------------------------------------------------
 
     logic clk = 1'b0;
-    logic rst = 1'b1;
+    logic rst;
+
+    reset_if reset_ctrl (
+        .clk(clk)
+    );
+
+    assign rst = reset_ctrl.rst;
 
     always #(CLK_PERIOD / 2.0) clk = ~clk;
 
@@ -48,6 +57,27 @@ module uart_subsys_tb;
     uart_serial_if serial_if (
         .clk (clk),
         .rst (rst)
+    );
+
+    uart_boundary_if boundary_if (
+        .rx_valid    (u_uart.rx_valid),
+        .frame_error (u_uart.frame_error)
+    );
+
+    // --------------------------------------------------------
+    // Memory bus protocol assertions
+    // --------------------------------------------------------
+
+    mem_bus_protocol_assertions u_cpu_bus_checks (
+        .bus(cpu_bus)
+    );
+
+    mem_bus_protocol_assertions u_bram_bus_checks (
+        .bus(bram_bus)
+    );
+
+    mem_bus_protocol_assertions u_uart_bus_checks (
+        .bus(uart_bus)
     );
 
     // --------------------------------------------------------
@@ -103,36 +133,105 @@ module uart_subsys_tb;
     );
 
     // --------------------------------------------------------
-    // Temporary testbench initialization
+    // Initial reset
+    // --------------------------------------------------------
+
+    initial begin
+        reset_ctrl.pulse_reset(5);
+    end
+
+    // --------------------------------------------------------
+    // UVM configuration and initialization
     // --------------------------------------------------------
 
     initial begin
 
-        cpu_bus.req_valid = 1'b0;
-        cpu_bus.req_addr  = '0;
-        cpu_bus.req_write = 1'b0;
-        cpu_bus.req_wdata = '0;
-        cpu_bus.req_wstrb = '0;
-        cpu_bus.rsp_ready = 1'b0;
+        // Memory bus agent
+        uvm_config_db#(virtual mem_bus_if)::set(
+            null,
+            "uvm_test_top.env.bus_agent",
+            "vif",
+            cpu_bus
+        );
 
-        repeat (5) @(posedge clk);
-        @(negedge clk);
-        rst = 1'b0;
+        // UART serial agent
+        uvm_config_db#(virtual uart_serial_if)::set(
+            null,
+            "uvm_test_top.env.serial_agent",
+            "vif",
+            serial_if
+        );
 
-        // Temporary reset sanity check
-        repeat (2) @(negedge clk);
+        uvm_config_db#(int unsigned)::set(
+            null,
+            "uvm_test_top.env.serial_agent",
+            "baud_rate",
+            BAUD_RATE
+        );
 
-        if (serial_if.tx !== 1'b1)
-            $fatal(1, "UART TX is not idle after reset");
+        // Scoreboard
+        uvm_config_db#(virtual mem_bus_if)::set(
+            null,
+            "uvm_test_top.env.scoreboard",
+            "vif",
+            cpu_bus
+        );
 
-        if (cpu_bus.req_ready !== 1'b1)
-            $fatal(1, "Bus is not ready after reset");
+        uvm_config_db#(logic [31:0])::set(
+            null,
+            "uvm_test_top.env.*",
+            "uart_base_addr",
+            UART_BASE_ADDR
+        );
 
-        if (cpu_bus.rsp_valid !== 1'b0)
-            $fatal(1, "Unexpected pending bus response");
+        uvm_config_db#(logic [31:0])::set(
+            null,
+            "uvm_test_top.env.*",
+            "bram_base_addr",
+            BRAM_BASE_ADDR
+        );
 
-        $display("[TB] Subsystem reset sanity check passed");
-        $finish;
+        uvm_config_db#(int unsigned)::set(
+            null,
+            "uvm_test_top.env.*",
+            "bram_depth_words",
+            BRAM_DEPTH_WORDS
+        );
+
+        uvm_config_db#(int unsigned)::set(
+            null,
+            "uvm_test_top.env.scoreboard",
+            "fifo_depth",
+            FIFO_DEPTH
+        );
+
+        uvm_config_db#(virtual reset_if)::set(
+            null,
+            "uvm_test_top",
+            "reset_vif",
+            reset_ctrl
+        );
+
+        uvm_config_db#(virtual uart_boundary_if)::set(
+            null,
+            "uvm_test_top",
+            "boundary_vif",
+            boundary_if
+        );
+
+        run_test();
+
+    end
+
+    // --------------------------------------------------------
+    // Simulation watchdog
+    // --------------------------------------------------------
+
+    initial begin
+
+        #20ms;
+
+        $fatal(1, "UART subsystem simulation timed out");
 
     end
 
