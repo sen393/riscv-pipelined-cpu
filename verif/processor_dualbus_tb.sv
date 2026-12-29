@@ -45,7 +45,7 @@ module processor_dualbus_tb;
     logic fetch_error;
     logic data_access_fault;
 
-    riscv_core_ifbus dut (
+    riscv_core dut (
         .clk                (clk),
         .rst                (rst),
         .imem               (imem_bus),

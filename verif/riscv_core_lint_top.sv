@@ -1,4 +1,4 @@
-module riscv_core_ifbus_lint_top
+module riscv_core_lint_top
     import riscv_pkg::*;
 (
     input logic clk,
@@ -21,7 +21,7 @@ module riscv_core_ifbus_lint_top
     logic       data_access_fault;
 
     // Instantiate new processor
-    riscv_core_ifbus u_core (
+    riscv_core u_core (
         .clk                (clk),
         .rst                (rst),
         .imem               (imem),
